@@ -57,6 +57,7 @@ The prefix is `Ctrl-a`; press it, let go, then the key.
 | Keys | Does |
 |---|---|
 | `Ctrl-a v` / `Ctrl-a h` | split side by side / one above the other |
+| `Ctrl-a :spw` / `Ctrl-a :sph` | the same splits from the command prompt, in the current directory |
 | `Alt-←` / `Alt-→` | previous / next window |
 | `Ctrl-Space` | zoom the current pane in and out (no prefix) |
 | `Ctrl-a k` | kill the window |
