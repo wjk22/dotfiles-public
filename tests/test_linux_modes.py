@@ -78,7 +78,8 @@ esac
                 archive.addfile(info, io.BytesIO(data))
         return buffer.getvalue()
 
-    def run_root(self, unsafe=False, reply=None):
+    def run_root(self, unsafe=False, reply=None, repair=None):
+        # reply answers the Apply prompt, repair the ownership repair prompt.
         payload = self.payload(unsafe)
         revision = hashlib.sha256(payload).hexdigest()
         command = ['bwrap', '--unshare-user', '--uid', '0', '--gid', '0', '--unshare-pid',
@@ -114,6 +115,10 @@ esac
                 if not chunk:
                     break
                 output += chunk
+                if repair is not None and b'then continue? [y/N]' in output:
+                    self.assertFalse((self.home / '.dotfiles').exists())
+                    os.write(terminal, (repair + '\n').encode())
+                    repair = None
                 if not prompted and b'Apply [a], or quit [q]?' in output:
                     self.assertFalse((self.home / '.dotfiles').exists())
                     self.assertEqual((self.home / '.zshrc').read_text(), '# original root config\n')
@@ -183,6 +188,41 @@ esac
     def test_reject_writable_local_config(self):
         (self.home / '.alias.local').chmod(0o666)
         self.assertNotEqual(self.run_root().returncode, 0)
+        self.assertFalse((self.home / '.dotfiles').exists())
+
+    def test_writable_paths_listed_together(self):
+        (self.home / '.alias.local').chmod(0o666)
+        cache = self.home / '.oh-my-zsh' / 'cache' / 'completions'
+        cache.mkdir(parents=True, mode=0o775)
+        cache.parent.chmod(0o755)
+        cache.chmod(0o775)
+        result = self.run_root()
+        output = result.stdout.decode()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('2 path(s) under /root', output)
+        self.assertIn('/root/.alias.local', output)
+        self.assertIn('/root/.oh-my-zsh/cache/completions', output)
+        self.assertIn('--yes never changes them', result.stderr.decode())
+        self.assertEqual((self.home / '.alias.local').stat().st_mode & 0o777, 0o666)
+        self.assertFalse((self.home / '.dotfiles').exists())
+
+    def test_repair_declined_changes_nothing(self):
+        (self.home / '.alias.local').chmod(0o666)
+        result = self.run_root(reply='q', repair='n')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b'nothing changed', result.stdout)
+        self.assertNotIn(b'Apply [a], or quit [q]?', result.stdout)
+        self.assertEqual((self.home / '.alias.local').stat().st_mode & 0o777, 0o666)
+        self.assertFalse((self.home / '.dotfiles').exists())
+
+    def test_repair_then_continue(self):
+        (self.home / '.alias.local').chmod(0o666)
+        result = self.run_root(reply='q', repair='y')
+        self.assertEqual(result.returncode, 0, result.stdout.decode())
+        self.assertIn(b'Repaired 1 path(s).', result.stdout)
+        self.assertIn(b'Nothing changed.', result.stdout)
+        self.assertEqual((self.home / '.alias.local').stat().st_mode & 0o777, 0o644)
+        self.assertEqual((self.home / '.alias.local').read_text(), 'alias root_local_test=true\n')
         self.assertFalse((self.home / '.dotfiles').exists())
 
     def test_reject_redirected_parent(self):

@@ -4,9 +4,11 @@
 The privileged receiver reads file bytes, never sources the invoking checkout.
 Only allowlisted regular files from the working tree enter the root-owned snapshot.
 """
+import grp
 import hashlib
 import io
 import os
+import pwd
 from pathlib import Path
 import re
 import stat
@@ -76,8 +78,13 @@ def snapshot(repo):
     return hashlib.sha256(payload).hexdigest(), payload, receiver
 
 
-def secure(path, tree=False, seen=None):
-    """No writable foreign code, redirected parents, or links leaving /root."""
+def secure(path, tree=False, seen=None, found=None):
+    """No writable foreign code, redirected parents, or links leaving /root.
+
+    With a found dict, ownership and mode problems are collected instead of
+    raised, so they can be shown and repaired together. Everything else still
+    stops at once.
+    """
     path = Path(os.path.abspath(path))
     if path != ROOT and ROOT not in path.parents:
         raise ValueError(f'Path escapes /root: {path}')
@@ -94,33 +101,35 @@ def secure(path, tree=False, seen=None):
         if not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode)):
             raise ValueError(f'Special file in root configuration: {current}')
         if info.st_uid != 0 or (not stat.S_ISLNK(info.st_mode) and info.st_mode & 0o022):
-            raise ValueError(f'Not root-owned or writable by others: {current}')
+            if found is None:
+                raise ValueError(f'Not root-owned or writable by others: {current}')
+            found[current] = info
         if stat.S_ISLNK(info.st_mode):
             if current in seen:
                 raise ValueError(f'Link loop: {current}')
             target = Path(os.path.abspath(current.parent / os.readlink(current)))
-            secure(target, tree=True, seen=seen | {current})
+            secure(target, tree=True, seen=seen | {current}, found=found)
     if tree and path.is_dir():
         for child in path.iterdir():
-            secure(child, tree=True, seen=seen)
+            secure(child, tree=True, seen=seen, found=found)
 
 
-def audit():
+def audit(found=None):
     secure(ROOT)
     for name in ('.dotfiles', '.dotfiles-backup', '.config', '.config/tmux',
                  '.local', '.local/share', '.local/state', '.cache'):
         path = ROOT / name
-        secure(path)
+        secure(path, found=found)
         if path.is_symlink():
             raise ValueError(f'Redirected install parent: {path}')
     for name in ('.oh-my-zsh', '.local/bin', '.local/opt', '.local/state/dotfiles',
                  '.zshrc.local', '.alias.local', '.zshenv', '.zprofile', '.zlogin', '.zlogout'):
-        secure(ROOT / name, tree=True)
-        secure(ROOT / (name + '.zwc'), tree=True)
+        secure(ROOT / name, tree=True, found=found)
+        secure(ROOT / (name + '.zwc'), tree=True, found=found)
     for pattern in ('p10k-*', '.zcompdump*'):
         directory = ROOT / '.cache' if pattern == 'p10k-*' else ROOT
         for path in directory.glob(pattern):
-            secure(path, tree=True)
+            secure(path, tree=True, found=found)
     # Replaced links are backed up as links, never followed for writing.
     for name in MANAGED:
         path = ROOT / name
@@ -133,10 +142,58 @@ def audit():
             raise ValueError(f'Expected a config file, found a special file: {path}')
 
 
+def account(lookup, number):
+    try:
+        return lookup(number)[0]
+    except KeyError:
+        return str(number)
+
+
+def repair(found, yes):
+    """Show every ownership/mode problem at once; fix them only after a yes."""
+    print(f'{len(found)} path(s) under /root are not root-owned or are writable by group/others:')
+    for path in sorted(found):
+        info = found[path]
+        kind = 'link' if stat.S_ISLNK(info.st_mode) else f'{stat.S_IMODE(info.st_mode):04o}'
+        print(f'  {account(pwd.getpwuid, info.st_uid)}:{account(grp.getgrgid, info.st_gid)}  {kind:>4}  {path}')
+    print('Check that nothing in this list was put there by someone else.', flush=True)
+    if yes:
+        raise ValueError('these need a look first (--yes never changes them); '
+                         'to fix: sudo chown -R root:root /root && sudo chmod -R go-w /root')
+    with open('/dev/tty', 'w') as prompt, open('/dev/tty', 'r') as reply:
+        prompt.write('Make these root-owned and remove group/other write, then continue? [y/N] ')
+        prompt.flush()
+        if reply.readline().strip().lower() != 'y':
+            raise ValueError('nothing changed')
+    # Parents sort before their children, so each path's parents are already
+    # root-owned when it is changed. Files are changed through a descriptor
+    # opened without following links, so a swapped-in link is never followed.
+    for path in sorted(found):
+        info = os.lstat(path)
+        if stat.S_ISLNK(info.st_mode):
+            os.chown(path, 0, 0, follow_symlinks=False)
+            continue
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+        fd = os.open(path, flags | (os.O_DIRECTORY if stat.S_ISDIR(info.st_mode) else 0))
+        try:
+            opened = os.fstat(fd)
+            if (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino):
+                raise ValueError(f'Changed while repairing: {path}')
+            os.fchown(fd, 0, 0)
+            os.fchmod(fd, stat.S_IMODE(opened.st_mode) & ~0o022)
+        finally:
+            os.close(fd)
+    print(f'Repaired {len(found)} path(s).', flush=True)
+
+
 def receive(revision, yes):
     if os.geteuid() != 0 or not re.fullmatch(r'[0-9a-f]{40,64}', revision):
         raise ValueError('Receiver requires root and a snapshot ID')
-    audit()
+    found = {}
+    audit(found)
+    if found:
+        repair(found, yes)
+        audit()
     data = sys.stdin.buffer.read(8 * 1024 * 1024 + 1)
     if len(data) > 8 * 1024 * 1024:
         raise ValueError('Root snapshot is unexpectedly large')
