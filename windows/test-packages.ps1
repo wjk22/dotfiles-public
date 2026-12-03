@@ -24,6 +24,7 @@ try {
     Assert ($defaults.Scoop -contains 'git') 'Default Scoop list was not loaded'
     Assert ($defaults.ChocolateySystem -contains 'powershell-core') 'PowerShell 7 must be installed for all users through Chocolatey'
     Assert ($defaults.Scoop -notcontains 'pwsh') 'Default PowerShell must not be installed twice'
+    Assert ($defaults.ChocolateySystem -contains 'notepadplusplus') 'Notepad++ replaces Notepad through the Chocolatey step'
     Assert ($defaults.Remove -contains 'Microsoft.MicrosoftSolitaireCollection' -and $defaults.Remove -contains 'OneDrive') 'Default Remove list was not loaded'
     Assert ($defaults.Remove -notcontains 'Microsoft.XboxIdentityProvider' -and $defaults.Remove -notcontains 'Microsoft.Xbox.TCUI') 'Xbox sign-in parts must stay; games and Store depend on them'
     $allRemoved = @($defaults.Remove) + @($defaults.RemoveOptional)

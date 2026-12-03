@@ -4,10 +4,13 @@
 @{
     # powershell-core is PowerShell 7 for all users, in Program Files: Windows
     # Terminal lists it as "PowerShell", and the config step makes it the default.
+    # notepadplusplus also takes Notepad's place: the Store Notepad is removed and
+    # notepad.exe opens Notepad++ (install-admin.ps1). Remove it here to keep Notepad.
     ChocolateySystem = @(
         'powershell-core'
         'everything'
         'totalcommander'
+        'notepadplusplus'
     )
     ChocolateyApps = @(
         'ditto'

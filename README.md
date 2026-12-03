@@ -335,8 +335,12 @@ See NeoMutt's [configuration guide](https://neomutt.org/guide/configuration) and
 The ten selectable steps are:
 
 1. **Chocolatey system packages (requires `--sudo`):** PowerShell 7
-   (`powershell-core`, for all users), Everything and Total Commander by default,
-   plus the PSWindowsUpdate module for all users.
+   (`powershell-core`, for all users), Everything, Total Commander and Notepad++
+   by default, plus the PSWindowsUpdate module for all users. Notepad++ takes
+   Notepad's place: the Store Notepad is removed for every user, and the old
+   `notepad.exe` stays only as a name that Windows redirects to Notepad++, so
+   `notepad`, `.txt` files and programs that call Notepad open Notepad++. Take
+   `notepadplusplus` out of your package list to keep Notepad.
 2. **Optional Chocolatey apps:** Ditto, Chrome, Firefox, PotPlayer,
    System Informer, VS Code, VLC, Python and Seafile by default.
 3. **Scoop tools:** the shared terminal tools, Git, Neovim, gsudo, Oh My Posh,

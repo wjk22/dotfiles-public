@@ -6,7 +6,8 @@
     powershell -ExecutionPolicy Bypass -File .\windows\install-admin.ps1 [-Apps] [-RemoveExtras] [-RemoveOptional] [-DisableServices]
     powershell -ExecutionPolicy Bypass -File .\windows\install-admin.ps1 -RestoreServices
 
-  Installs Chocolatey if missing, then installs or upgrades the packages, and
+  Installs Chocolatey if missing, then installs or upgrades the packages, puts
+  Notepad++ in Notepad's place when notepadplusplus is one of them, and installs
   the PSWindowsUpdate module for all users. Safe to run again.
 #>
 [CmdletBinding()]
@@ -168,6 +169,54 @@ if ($Log) {
     }
 }
 if ($code -ne 0) { $done += 'reboot needed' }
+
+# Notepad++ in Notepad's place, only once Notepad++ is installed, so a machine is
+# never left without an editor. The Store Notepad goes for every user. The old
+# notepad.exe stays as a stub: Image File Execution Options sends every start of
+# it (notepad, .txt files, Edit on a .bat, programs) to Notepad++. To undo: delete
+# the Debugger value below and install Windows Notepad from the Store.
+$notepadPlus = Join-Path $env:ProgramFiles 'Notepad++\notepad++.exe'
+if ($packages -contains 'notepadplusplus' -and (Test-Path -LiteralPath $notepadPlus)) {
+    $storeNotepad = 'Microsoft.WindowsNotepad'
+    $removed = $false
+    foreach ($package in @(Get-AppxPackage -AllUsers -Name $storeNotepad -ErrorAction SilentlyContinue)) {
+        $code = Invoke-Logged { Remove-AppxPackage -Package $package.PackageFullName -AllUsers -ErrorAction Stop }
+        if ($code -eq 0) { $removed = $true } else { Add-LogLine 'Could not remove the Store Notepad.' }
+    }
+    foreach ($package in @(Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -eq $storeNotepad })) {
+        $code = Invoke-Logged { Remove-AppxProvisionedPackage -Online -PackageName $package.PackageName -ErrorAction Stop | Out-Null }
+        if ($code -eq 0) { $removed = $true } else { Add-LogLine 'Could not stop provisioning the Store Notepad.' }
+    }
+    if ($removed) { $done += 'Store Notepad removed' }
+
+    # Newer Windows installs the old notepad.exe as an optional feature, Notepad (system).
+    if (-not (Test-Path -LiteralPath (Join-Path $env:SystemRoot 'notepad.exe'))) {
+        $feature = Get-WindowsCapability -Online | Where-Object { $_.Name -like 'Microsoft.Windows.Notepad*' -and $_.State -ne 'Installed' } | Select-Object -First 1
+        if ($feature) {
+            $code = Invoke-Logged { Add-WindowsCapability -Online -Name $feature.Name -ErrorAction Stop | Out-Null }
+            if ($code -ne 0) { Add-LogLine 'Could not add Notepad (system); notepad.exe is missing, so only Notepad++ itself opens it.' }
+        }
+    }
+
+    $ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\notepad.exe'
+    if (-not (Test-Path $ifeo)) { New-Item -Path $ifeo -Force | Out-Null }
+    # The Store Notepad redirects notepad.exe through filter subkeys (UseFilter);
+    # left behind, they would win over the Debugger value.
+    if ($null -ne (Get-ItemProperty -Path $ifeo -Name UseFilter -ErrorAction SilentlyContinue)) {
+        Remove-ItemProperty -Path $ifeo -Name UseFilter -Force
+        Get-ChildItem -Path $ifeo | Remove-Item -Recurse -Force
+    }
+    $debugger = '"{0}" -notepadStyleCmdline -z' -f $notepadPlus
+    if ((Get-ItemProperty -Path $ifeo -Name Debugger -ErrorAction SilentlyContinue).Debugger -ne $debugger) {
+        New-ItemProperty -Path $ifeo -Name Debugger -Value $debugger -PropertyType String -Force | Out-Null
+        $done += 'notepad.exe opens Notepad++'
+    }
+    # Windows 11 hides notepad.exe from Open with; with the redirect it is Notepad++ there.
+    $openWith = 'HKLM:\SOFTWARE\Classes\Applications\notepad.exe'
+    if ($null -ne (Get-ItemProperty -Path $openWith -Name NoOpenWith -ErrorAction SilentlyContinue)) {
+        Remove-ItemProperty -Path $openWith -Name NoOpenWith -Force
+    }
+}
 
 if (-not (Get-Module -ListAvailable -Name PSWindowsUpdate)) {
     $code = Invoke-Logged {

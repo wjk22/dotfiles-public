@@ -215,7 +215,7 @@ $nvimLink = Join-Path $env:LOCALAPPDATA 'nvim'
 $nvimSource = Join-Path $repo 'nvim'
 
 $questions = @(
-    @{ Key = 'choco'; Label = 'Chocolatey system apps (requires --sudo)'; Detail = "$systemPackages, PSWindowsUpdate module; no skips all Chocolatey installs" },
+    @{ Key = 'choco'; Label = 'Chocolatey system apps (requires --sudo)'; Detail = "$systemPackages (Notepad++ replaces Notepad), PSWindowsUpdate module; no skips all Chocolatey installs" },
     @{ Key = 'apps'; Label = 'Optional Chocolatey apps (requires --sudo)'; Detail = ($appPackages -join ' ') },
     @{ Key = 'scoop'; Label = 'Tools via scoop (per user)'; Detail = ($scoopApps -join ' ') },
     @{ Key = 'modules'; Label = 'PowerShell 7 modules (current user)'; Detail = ($modules -join ' ') },
