@@ -13,7 +13,6 @@
         'notepadplusplus'
     )
     ChocolateyApps = @(
-        'ditto'
         'googlechrome'
         'firefox'
         'potplayer'

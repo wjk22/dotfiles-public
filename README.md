@@ -341,8 +341,8 @@ The ten selectable steps are:
    `notepad.exe` stays only as a name that Windows redirects to Notepad++, so
    `notepad`, `.txt` files and programs that call Notepad open Notepad++. Take
    `notepadplusplus` out of your package list to keep Notepad.
-2. **Optional Chocolatey apps:** Ditto, Chrome, Firefox, PotPlayer,
-   System Informer, VS Code, VLC, Python and Seafile by default.
+2. **Optional Chocolatey apps:** Chrome, Firefox, PotPlayer, System Informer,
+   VS Code, VLC, Python and Seafile by default.
 3. **Scoop tools:** the shared terminal tools, Git, Neovim, gsudo, Oh My Posh,
    Wox and ImageGlass (`imageglass` from the shell), installed for the current user.
 4. **PowerShell modules:** PSReadLine, Terminal-Icons and PSFzf. This step needs
