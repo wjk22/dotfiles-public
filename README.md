@@ -144,8 +144,9 @@ its latest GitHub release, Lazydocker from a pinned one, both checksum-checked.
 The shell uses **Oh My Zsh and Powerlevel10k**, autosuggestions, syntax
 highlighting, fzf and zoxide. It links `.zshrc`, `.alias`, `.p10k.zsh`,
 `.dir_colors`, `.config/tmux/tmux.conf` and the `.config/nvim` folder from this
-checkout into your home.
-Keep the checkout where it is while those links are in use.
+checkout into your home, and copies `nssh` to `~/.local/bin/nssh`.
+Keep the checkout where it is while those links are in use; after moving it, run
+`./install.sh` again from the new place and it relinks them.
 
 Install commands and their output stream to the terminal and the run's log,
 including apt output, Git progress and download progress. Failures keep their

@@ -201,7 +201,7 @@ declare -A local_file=([.zshrc]='~/.zshrc.local' [.alias]='~/.alias.local')
 stamp=$(date +%Y%m%d-%H%M%S)
 [ "$root_mode" = no ] || stamp=$(date +%Y%m%d-%H%M%S-%N)
 
-link_list=$(printf '~/%s ' "${links[@]}")
+link_list="$(printf '~/%s ' "${links[@]}")~/.local/bin/nssh (a copy)"
 
 keys=(packages ohmyzsh shell fonts links mail)
 labels=(
@@ -832,6 +832,16 @@ if [ "${answer[links]}" = yes ]; then
         printf 'link: %s -> %s\n' "$dest" "$source_file" >> "$log"
         linked+=("~/$rel")
     done
+    # nssh is a copy in ~/.local/bin, not a link: it keeps working when the repo moves.
+    nssh_src=$repo/tools/nssh.py nssh_dest=$HOME/.local/bin/nssh
+    [ -r "$nssh_src" ] || fail 'Missing in the repo: tools/nssh.py'
+    if [ -L "$nssh_dest" ] || [ ! -x "$nssh_dest" ] || ! cmp -s -- "$nssh_src" "$nssh_dest"; then
+        mkdir -p "$HOME/.local/bin"
+        if [ -e "$nssh_dest" ] || [ -L "$nssh_dest" ]; then backup "$nssh_dest"; fi
+        { cp -- "$nssh_src" "$nssh_dest" && chmod 755 -- "$nssh_dest"; } 2>> "$log" || fail 'Copying nssh into ~/.local/bin failed.'
+        printf 'copy: %s -> %s\n' "$nssh_src" "$nssh_dest" >> "$log"
+        linked+=('~/.local/bin/nssh')
+    fi
     if [ "${#linked[@]}" -eq 0 ]; then
         passed 'all linked'
     else

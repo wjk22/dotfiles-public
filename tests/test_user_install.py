@@ -71,6 +71,11 @@ esac
         self.assertEqual(next(self.home.glob('.zshrc.*.bak')).read_text(), '# original user config\n')
         self.assertEqual((self.home / '.alias.local').read_text(), 'alias private_test=true\n')
         self.assertTrue((self.home / '.oh-my-zsh/custom/themes/powerlevel10k/.git').is_dir())
+        # nssh is a copy, so it keeps working when the repo moves.
+        nssh = self.home / '.local/bin/nssh'
+        self.assertFalse(nssh.is_symlink())
+        self.assertTrue(os.access(nssh, os.X_OK))
+        self.assertEqual(nssh.read_bytes(), (self.repo / 'tools/nssh.py').read_bytes())
         return result
 
     def test_edited_checkout_installs_worktree_and_preserves_git_state(self):

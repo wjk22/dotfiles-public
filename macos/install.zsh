@@ -198,7 +198,7 @@ details=(
     'ohmyzsh, zsh-autosuggestions, zsh-syntax-highlighting, powerlevel10k'
     'chsh to /bin/zsh (the macOS default, asks your password if it changes)'
     'into ~/Library/Fonts'
-    "~/${(j: ~/:)links}"
+    "~/${(j: ~/:)links} ~/.local/bin/nssh (a copy)"
     'neomutt from Homebrew, private config with backups; accounts stay outside Git'
     'defaults switches only, nothing removed; iCloud and the rest are listed at the end'
 )
@@ -621,6 +621,16 @@ if [[ $answer[links] == yes ]]; then
         printf 'link: %s -> %s\n' "$dest" "$source_file" >> "$log"
         linked+=("~/$rel")
     done
+    # nssh is a copy in ~/.local/bin, not a link: it keeps working when the repo moves.
+    nssh_src=$repo/tools/nssh.py nssh_dest=$HOME/.local/bin/nssh
+    [[ -r $nssh_src ]] || fail 'Missing in the repo: tools/nssh.py'
+    if [[ -L $nssh_dest || ! -x $nssh_dest ]] || ! cmp -s -- "$nssh_src" "$nssh_dest"; then
+        mkdir -p -- "$HOME/.local/bin"
+        if [[ -e $nssh_dest || -L $nssh_dest ]]; then backup "$nssh_dest"; fi
+        { cp -- "$nssh_src" "$nssh_dest" && chmod 755 -- "$nssh_dest"; } 2>> "$log" || fail 'Copying nssh into ~/.local/bin failed.'
+        printf 'copy: %s -> %s\n' "$nssh_src" "$nssh_dest" >> "$log"
+        linked+=('~/.local/bin/nssh')
+    fi
     if (( $#linked )); then
         changes+=("links: ${linked[*]}")
         passed "linked ${linked[*]}"
