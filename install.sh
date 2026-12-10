@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install or update the dotfiles on Debian or Ubuntu (also in WSL). Safe to run again:
+# Install or update the dotfiles on Debian, Ubuntu (also in WSL), or NixOS. Safe to run again:
 # it asks first, changes only what differs and backs up what it replaces.
 #   ./install.sh [--yes]
 # shellcheck disable=SC2088 # "~/..." strings are labels for people, not paths
@@ -16,6 +16,7 @@ Usage: ./install.sh [root|mail] [--yes] [--sudo]
 
   Debian 13+ or Ubuntu 26.04+, also in WSL: packages, zsh, oh-my-zsh, p10k,
   tmux, fonts, NeoMutt and the dotfiles from linux/.
+  On NixOS, use nixos/default.nix for packages and link the dotfiles from linux/.
   On Windows, run .\install.ps1 in PowerShell instead; on a Mac this
   same command runs macos/install.zsh (./install.sh --help there).
 
@@ -40,17 +41,30 @@ for arg in "$@"; do
     esac
 done
 
+nixos=no
+python=/usr/bin/python3
+if [ -e /etc/NIXOS ]; then
+    nixos=yes
+    python=/run/current-system/sw/bin/python3
+    [ -r /etc/dotfiles/oh-my-zsh/oh-my-zsh.sh ] && [ -x "$python" ] || {
+        echo 'Import nixos/default.nix in your NixOS configuration and rebuild first.' >&2
+        exit 1
+    }
+fi
+
 if [ "$mode" = root ]; then
     [ "$allow_sudo" = yes ] || { echo 'Root setup requires --sudo: ./install.sh root --sudo' >&2; exit 2; }
-    exec /usr/bin/python3 "$repo/tools/root-shell.py" "$assume_yes"
+    exec "$python" "$repo/tools/root-shell.py" "$assume_yes"
 elif [ "$mode" = mail ]; then
-    [ "$allow_sudo" = no ] || exec /usr/bin/python3 "$repo/tools/install-mail.py" "$assume_yes" with-sudo
-    exec /usr/bin/python3 "$repo/tools/install-mail.py" "$assume_yes" no-packages
+    if [ "$allow_sudo" = yes ] && [ "$nixos" = no ]; then
+        exec "$python" "$repo/tools/install-mail.py" "$assume_yes" with-sudo
+    fi
+    exec "$python" "$repo/tools/install-mail.py" "$assume_yes" no-packages
 fi
 root_mode=no
 if [ "$mode" = --root-apply ]; then
     [ "$(id -u)" = 0 ] && [ "$HOME" = /root ] || { echo 'Internal root mode requires root and HOME=/root.' >&2; exit 1; }
-    /usr/bin/python3 -I "$repo/tools/root-shell.py" --audit "$repo"
+    "$python" -I "$repo/tools/root-shell.py" --audit "$repo"
     root_mode=yes
 fi
 # Neovim comes from its release into ~/.local/bin; the checks below must see it.
@@ -80,7 +94,7 @@ duration() {
 printf '\n%s%s%s\n\n' "$bold" "$title" "$reset"
 
 [ "$(uname -s)" = Linux ] || die 'This is not Linux; on Windows run .\install.ps1 in PowerShell.'
-[ -r /etc/os-release ] || die 'Cannot read /etc/os-release, so this does not look like Debian or Ubuntu.'
+[ -r /etc/os-release ] || die 'Cannot read /etc/os-release.'
 # shellcheck source=/dev/null
 IFS='|' read -r os_id os_version os_name < <(. /etc/os-release; printf '%s|%s|%s\n' "${ID:-}" "${VERSION_ID:-}" "${PRETTY_NAME:-${ID:-}}")
 # Ubuntu by its own ID, not ID_LIKE: other Debian derivatives are untested.
@@ -95,7 +109,8 @@ case $os_id in
         if [ -z "$os_version" ] || [ "${os_version%%.*}" -lt 26 ]; then
             die "Ubuntu ${os_version:-?} is too old; eza and lazygit need Ubuntu 26.04 or newer."
         fi ;;
-    *) die "This installer is for Debian or Ubuntu; this system is $os_name." ;;
+    nixos) ;;
+    *) die "This installer is for Debian, Ubuntu or NixOS; this system is $os_name." ;;
 esac
 wsl=no
 if [ -e /proc/sys/fs/binfmt_misc/WSLInterop ] || grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then wsl=yes; fi
@@ -238,6 +253,13 @@ if [ "$root_mode" = yes ]; then
     answer[ohmyzsh]=yes; answer[shell]=yes; answer[lazydocker]=yes; answer[neovim]=yes; answer[links]=yes
 fi
 
+if [ "$nixos" = yes ]; then
+    keys=(links)
+    labels=('Link the dotfiles (backup first)')
+    details=("$link_list")
+    for key in packages ohmyzsh shell fonts mail lazydocker neovim; do answer[$key]=no; done
+fi
+
 yn() { if [ "$1" = yes ]; then printf 'Y/n'; else printf 'y/N'; fi; }
 
 if [ "$assume_yes" = no ]; then
@@ -313,7 +335,7 @@ inspect_configs() {
 show_config_plan() {
     [ "${answer[links]}" = yes ] || return 0
     if [ "${#replace_plan[@]}" -gt 0 ]; then
-        printf '\n  Existing configs that step 5 replaces (also kept in ~/.dotfiles-backup/%s/):\n' "$stamp"
+        printf '\n  The link step backs up these existing configs to ~/.dotfiles-backup/%s/\n' "$stamp"
         printf '    %s\n' "${replace_plan[@]}"
     fi
     if [ "${#local_notes[@]}" -gt 0 ]; then
@@ -413,7 +435,7 @@ if [ "$need_sudo" = yes ] && [ "$admin_available" = yes ]; then
         fi
     fi
 fi
-if [ "$admin_available" = no ]; then
+if [ "$admin_available" = no ] && [ "$nixos" = no ]; then
     if [ "$allow_sudo" = yes ]; then
         printf '\n  Continuing with per-user setup; sudo is unavailable or was denied.\n'
     else
@@ -855,7 +877,7 @@ if [ "${answer[mail]}" = yes ] && [ "$skip_mail" = no ]; then
     mail_args=(yes)
     if [ "$admin_available" = yes ]; then mail_args+=(with-sudo)
     else mail_args+=(no-packages); fi
-    run /usr/bin/python3 -u "$repo/tools/install-mail.py" "${mail_args[@]}"
+    run "$python" -u "$repo/tools/install-mail.py" "${mail_args[@]}"
     if command -v neomutt >/dev/null; then
         changes+=('NeoMutt: package and themed configuration checked; run nmutt')
         passed 'ready; launch nmutt (or neomutt)'

@@ -30,6 +30,12 @@ MANAGED = ('.zshrc', '.alias', '.p10k.zsh', '.dir_colors', '.config/tmux/tmux.co
 # Managed folders link to the snapshot's top level, everything else to linux/.
 LINK_SOURCE = {'.config/nvim': 'nvim'}
 SAFE_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
+NIXOS = Path('/etc/NIXOS').exists()
+SYSTEM_BIN = Path('/run/current-system/sw/bin' if NIXOS else '/usr/bin')
+PYTHON = str(SYSTEM_BIN / 'python3')
+BASH = str(SYSTEM_BIN / 'bash') if NIXOS else '/bin/bash'
+if NIXOS:
+    SAFE_PATH = f'{SYSTEM_BIN}:{SAFE_PATH}'
 
 
 def nvim_files(repo):
@@ -219,9 +225,12 @@ def receive(revision, yes):
         else:
             action = 'replace with timestamped backups' if path.exists() or path.is_symlink() else 'create'
         print(f'  {path}: {action}')
-    print('  /root/.oh-my-zsh: root-owned upstream plugins; root login shell: zsh')
-    print('  /root/.local/bin/lazydocker: pinned release, checksum-checked')
-    print('  /root/.local/opt/nvim: latest Neovim release, checksum-checked')
+    if NIXOS:
+        print('  Packages and the login shell are managed by NixOS.')
+    else:
+        print('  /root/.oh-my-zsh: root-owned upstream plugins; root login shell: zsh')
+        print('  /root/.local/bin/lazydocker: pinned release, checksum-checked')
+        print('  /root/.local/opt/nvim: latest Neovim release, checksum-checked')
     print('  Local overrides kept; no system packages, fonts or normal-user config copied.', flush=True)
     if not yes:
         # A buffered read/write stream (r+) requires seeking; a TTY cannot seek.
@@ -250,7 +259,7 @@ def receive(revision, yes):
     environment = {'HOME': '/root', 'USER': 'root', 'LOGNAME': 'root', 'PATH': SAFE_PATH,
                    'LANG': 'C.UTF-8', 'TERM': os.environ.get('TERM', 'xterm-256color')}
     os.chdir(ROOT)
-    os.execve('/bin/bash', ['bash', str(destination / 'install.sh'), '--root-apply', '--yes'], environment)
+    os.execve(BASH, ['bash', str(destination / 'install.sh'), '--root-apply', '--yes'], environment)
 
 
 def main():
@@ -268,9 +277,9 @@ def main():
         repo = Path(__file__).resolve().parents[1]
         revision, payload, receiver = snapshot(repo)
         # -I and env -i exclude user Python modules, shell hooks and PATH overrides.
-        subprocess.run(['sudo', '/usr/bin/env', '-i', 'HOME=/root', f'PATH={SAFE_PATH}',
+        subprocess.run(['sudo', str(SYSTEM_BIN / 'env'), '-i', 'HOME=/root', f'PATH={SAFE_PATH}',
                         'LANG=C.UTF-8', f'TERM={os.environ.get("TERM", "xterm-256color")}',
-                        '/usr/bin/python3', '-I', '-c', receiver, '--receive', revision,
+                        PYTHON, '-I', '-c', receiver, '--receive', revision,
                         sys.argv[1] if len(sys.argv) > 1 else 'no'], input=payload, check=True)
 
 

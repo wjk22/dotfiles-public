@@ -4,11 +4,17 @@ if (( EUID == 0 )); then
   export XDG_CONFIG_HOME=/root/.config XDG_CACHE_HOME=/root/.cache
   export XDG_DATA_HOME=/root/.local/share XDG_STATE_HOME=/root/.local/state
   unset ZSH_CUSTOM ZSH_CACHE_DIR ZSH_COMPDUMP ZDOTDIR EZA_CONFIG_DIR EZA_COLORS EXA_COLORS
-  # Debian system functions only; do not inherit a normal user's FPATH.
-  # Recursive: the completions live one level deeper (functions/Completion/Unix, ...).
-  fpath=(/usr/local/share/zsh/site-functions /usr/share/zsh/vendor-functions
-         /usr/share/zsh/vendor-completions /usr/share/zsh/functions/**/*(N/))
-  path=(/root/.local/bin /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /sbin /bin)
+  # Use system paths only, including completion subdirectories.
+  if [[ -e /etc/NIXOS ]]; then
+    zsh_functions=/run/current-system/sw/share/zsh/$ZSH_VERSION/functions
+    fpath=(/run/current-system/sw/share/zsh/site-functions "$zsh_functions" "$zsh_functions"/**/*(N/))
+    unset zsh_functions
+    path=(/root/.local/bin /run/wrappers/bin /run/current-system/sw/bin /usr/bin /bin)
+  else
+    fpath=(/usr/local/share/zsh/site-functions /usr/share/zsh/vendor-functions
+           /usr/share/zsh/vendor-completions /usr/share/zsh/functions/**/*(N/))
+    path=(/root/.local/bin /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /sbin /bin)
+  fi
 fi
 
 # Powerlevel10k instant prompt. Keep it close to the top; anything that asks
@@ -26,7 +32,13 @@ fi
 # The repo this file is linked from (help-dots reads HELP.md there).
 export DOTFILES=${${(%):-%x}:A:h:h}
 
-export ZSH="$HOME/.oh-my-zsh"
+if [[ -e /etc/NIXOS && -r /etc/dotfiles/oh-my-zsh/oh-my-zsh.sh ]]; then
+  export ZSH=/etc/dotfiles/oh-my-zsh
+  ZSH_CUSTOM=/etc/dotfiles/custom
+  zstyle ':omz:update' mode disabled
+else
+  export ZSH="$HOME/.oh-my-zsh"
+fi
 ZSH_THEME="powerlevel10k/powerlevel10k"
 
 # tmux config lives outside oh-my-zsh, so omz updates can't overwrite it.

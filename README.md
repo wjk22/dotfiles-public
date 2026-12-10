@@ -1,6 +1,6 @@
 # dotfiles-public — v0.4.2
 
-My everyday shell setup for **Debian, Ubuntu, WSL, macOS and Windows**: familiar shortcuts,
+My everyday shell setup for **Debian, Ubuntu, WSL, NixOS, macOS and Windows**: familiar shortcuts,
 useful terminal tools, readable prompts, and a little history. I still prefer
 zsh over fish, still use Ctrl-a in tmux, and my directory colours go back to 1996 :P
 
@@ -58,6 +58,31 @@ changes are reported at the end; selected steps remain selected for a later
 `--sudo` run. Fonts can be copied without fontconfig, and mail configuration can
 be prepared before an administrator installs NeoMutt. Without `--sudo`, the login
 shell stays as it is; run `exec zsh` to use the configured shell in this session.
+
+### NixOS 26.11
+
+Keep a copy of the checkout in a location the system configuration can read,
+such as `/etc/nixos/dotfiles-public`. Add its module to the existing imports in
+`configuration.nix`.
+
+```nix
+imports = [ ./hardware-configuration.nix ./dotfiles-public/nixos/default.nix ];
+```
+
+The module supplies the shell packages, fonts and plugins. To make zsh the
+login shell, set `users.users.<name>.shell = pkgs.zsh;` for each account you
+want to change, for example `users.users.root.shell = pkgs.zsh;`.
+
+After `sudo nixos-rebuild switch`, run these commands from your checkout.
+
+```sh
+./install.sh
+./install.sh root --sudo
+```
+
+The installer backs up existing files and links the Linux configuration. The
+root command links to a private, root-owned snapshot. Use `./install.sh mail`
+if you also want the NeoMutt configuration.
 
 ### macOS 13+
 
