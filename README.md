@@ -417,6 +417,10 @@ The ten selectable steps are:
 Anything removed in steps 7 and 8 can come back from the Store. The system-wide
 parts of steps 7 to 9 run inside step 1's single UAC prompt.
 
+Icons the installers put on your desktop or the Public desktop during a run go
+into an **Applications** folder on your desktop. Icons that were there before the
+run stay where they are, and a newer copy of an icon replaces the one in the folder.
+
 The prompt uses **Oh My Posh with the Takuya theme**: path, Git status, time
 and command status. It is a similar two-line setup to Linux, with its own theme.
 PSReadLine uses vi mode and history suggestions; `Ctrl+r` searches history and

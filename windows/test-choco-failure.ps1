@@ -37,7 +37,7 @@ try {
             $warnings = New-Object 'System.Collections.Generic.List[string]'
             $changes = New-Object 'System.Collections.Generic.List[string]'
             $skipModules = $false; $skipConfig = $false
-            $scoopApps = @('git'); $pwsh = 'Test-Pwsh'; $failed = 'FAIL'
+            $scoopApps = @('git'); $pwsh = 'Test-Pwsh'; $failed = 'FAIL'; $appFolder = 'C:\Test\Desktop\Applications'
             if ($scenario.ContainsKey('ScoopPwsh')) { $scoopApps += 'pwsh' }
             $script:completed = $false; $script:launched = $false
             function Start-Step { $script:stepName = 'Chocolatey' }
@@ -50,7 +50,9 @@ try {
             function Start-Process {
                 $script:launched = $true
                 if ($scenario.Cancel) { throw 'User cancelled elevation' }
-                return [pscustomobject]@{ ExitCode=$scenario.Exit }
+                # Like a real Process: install.ps1 reads Handle, then waits for this process only.
+                return [pscustomobject]@{ ExitCode=$scenario.Exit; Handle=[IntPtr]::Zero } |
+                    Add-Member -MemberType ScriptMethod -Name WaitForExit -Value {} -PassThru
             }
             . ([scriptblock]::Create($warn.Extent.Text))
             'RESULT: all installed, up to date' | Set-Content -LiteralPath $log

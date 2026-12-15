@@ -23,7 +23,10 @@ param(
     # Put the recorded start types back, then stop.
     [switch]$RestoreServices,
     # Append all output to this log (install.ps1 passes its own); console otherwise.
-    [string]$Log
+    [string]$Log,
+    # Icons the installers put on the Public desktop during this run move here
+    # (install.ps1 passes the user's Desktop\Applications); empty leaves them.
+    [string]$ShortcutFolder
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -79,6 +82,15 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $done = @()
+
+$publicDesktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
+function Get-Shortcuts {
+    if (-not $publicDesktop -or -not (Test-Path -LiteralPath $publicDesktop)) { return }
+    Get-ChildItem -LiteralPath $publicDesktop -File -ErrorAction SilentlyContinue |
+        Where-Object { @('.lnk', '.url') -contains $_.Extension.ToLowerInvariant() } |
+        ForEach-Object { $_.Name }
+}
+$shortcutsBefore = @(Get-Shortcuts)
 
 $choco = Join-Path $env:ProgramData 'chocolatey\bin\choco.exe'
 if (-not (Test-Path $choco)) {
@@ -225,6 +237,20 @@ if (-not (Get-Module -ListAvailable -Name PSWindowsUpdate)) {
     }
     if ($code -ne 0) { Stop-Admin 'Installing the PSWindowsUpdate module failed.' }
     $done += 'PSWindowsUpdate'
+}
+
+if ($ShortcutFolder) {
+    $newShortcuts = @(Get-Shortcuts | Where-Object { $shortcutsBefore -notcontains $_ })
+    if ($newShortcuts.Count -gt 0) {
+        New-Item -ItemType Directory -Path $ShortcutFolder -Force | Out-Null
+        $moved = 0
+        foreach ($name in $newShortcuts) {
+            # A newer copy of the same icon replaces the one already in the folder.
+            $code = Invoke-Logged { Move-Item -LiteralPath (Join-Path $publicDesktop $name) -Destination (Join-Path $ShortcutFolder $name) -Force -ErrorAction Stop }
+            if ($code -eq 0) { $moved++ } else { Add-LogLine "Could not move the desktop icon $name." }
+        }
+        if ($moved -gt 0) { $done += "$moved desktop icons moved to Applications" }
+    }
 }
 
 if ($done.Count -eq 0) { Add-LogLine 'RESULT: all installed, up to date' } else { Add-LogLine "RESULT: $($done -join ', ')" }

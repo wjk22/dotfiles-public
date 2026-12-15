@@ -614,6 +614,19 @@ function Invoke-Logged([scriptblock]$Block, [string]$What) {
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Write-Host ''
 
+# Icons the installers put on the desktop during this run go into
+# Desktop\Applications; the ones already there stay where they are.
+# install-admin.ps1 does the same for the Public desktop, which needs admin rights.
+$userDesktop = [Environment]::GetFolderPath('Desktop')
+$appFolder = Join-Path $userDesktop 'Applications'
+function Get-Shortcuts([string]$Folder) {
+    if (-not $Folder -or -not (Test-Path -LiteralPath $Folder)) { return }
+    Get-ChildItem -LiteralPath $Folder -File -ErrorAction SilentlyContinue |
+        Where-Object { @('.lnk', '.url') -contains $_.Extension.ToLowerInvariant() } |
+        ForEach-Object { $_.Name }
+}
+$shortcutsBefore = @(Get-Shortcuts $userDesktop)
+
 $skipModules = $false
 $skipConfig = $false
 if ($answer['choco'] -eq 'yes' -and -not $Sudo) {
@@ -625,7 +638,8 @@ if ($answer['services'] -eq 'yes' -and $disableServices.Count -gt 0 -and -not ($
 }
 if ($Sudo -and $answer['choco'] -eq 'yes') {
     Start-Step 'Chocolatey' 'waiting for the UAC prompt'
-    $adminArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$repo\windows\install-admin.ps1`"", '-Log', "`"$log`"")
+    $adminArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$repo\windows\install-admin.ps1`"", '-Log', "`"$log`"",
+        '-ShortcutFolder', "`"$appFolder`"")
     if ($answer['apps'] -eq 'yes') { $adminArgs += '-Apps' }
     if ($answer['extras'] -eq 'yes' -and $removeApps.Count -gt 0) { $adminArgs += '-RemoveExtras' }
     if ($answer['privacy'] -eq 'yes') { $adminArgs += '-RemoveOptional' }
@@ -1222,6 +1236,24 @@ if ($answer['visual'] -eq 'yes') {
     } else {
         $changes.Add('visual effects: fewer animations; sign out and in again to see all of it')
         Complete-Step "$visualChanged settings changed; sign out and in again to see all of it"
+    }
+}
+
+$newShortcuts = @(Get-Shortcuts $userDesktop | Where-Object { $shortcutsBefore -notcontains $_ })
+if ($newShortcuts.Count -gt 0) {
+    Start-Step 'Desktop' 'new icons into Applications'
+    New-Item -ItemType Directory -Path $appFolder -Force | Out-Null
+    $moved = 0
+    foreach ($name in $newShortcuts) {
+        # A newer copy of the same icon replaces the one already in the folder.
+        if ((Invoke-LoggedCode { Move-Item -LiteralPath (Join-Path $userDesktop $name) -Destination (Join-Path $appFolder $name) -Force -ErrorAction Stop }) -eq 0) { $moved++ }
+        else { $warnings.Add("Desktop: $name could not be moved to Applications; see the log.") }
+    }
+    if ($moved -gt 0) {
+        $changes.Add("desktop: $moved new icons moved to Applications")
+        Complete-Step "$moved new icons moved to Applications"
+    } else {
+        Complete-Step 'nothing moved'
     }
 }
 
