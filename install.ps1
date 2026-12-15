@@ -632,8 +632,13 @@ if ($Sudo -and $answer['choco'] -eq 'yes') {
     if ($answer['services'] -eq 'yes' -and $disableServices.Count -gt 0) { $adminArgs += '-DisableServices' }
     $chocoError = ''
     try {
+        # No -Wait: it also waits for every process the step starts, so a program
+        # an installer leaves running (Everything, Seafile) would hold the install.
+        # Reading Handle keeps the exit code readable after the process ends.
         $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') `
-            -ArgumentList $adminArgs -Verb RunAs -Wait -PassThru
+            -ArgumentList $adminArgs -Verb RunAs -PassThru
+        $null = $process.Handle
+        $process.WaitForExit()
     } catch {
         $chocoError = 'UAC was cancelled or the Chocolatey step could not be started.'
     }
