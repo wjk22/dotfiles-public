@@ -86,7 +86,8 @@ oh-my-zsh's tmux plugin adds `ta` (attach), `ts` (new session), `tl` (list) and 
   | `help-dots` | this page |
 
 - `Wox:` `Alt-Space` opens the launcher.
-- `Everything:` finds any file by name, instantly.
+- `Everything:` finds any file by name, instantly. In a terminal it's `es.exe name`
+  (with `.exe`, because plain `es` is eza).
 
 ## Updating
 

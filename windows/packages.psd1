@@ -29,6 +29,8 @@
         'gsudo'
         'oh-my-posh'
         'wox'
+        # es.exe: asks the running Everything (ChocolateySystem) from the command line.
+        'everything-cli'
         # Per user: Chocolatey's ImageGlass is the Store package, registered only
         # for the admin account that installs it.
         'imageglass'

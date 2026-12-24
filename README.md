@@ -370,7 +370,8 @@ The ten selectable steps are:
 2. **Optional Chocolatey apps:** Chrome, Firefox, PotPlayer, System Informer,
    VS Code, VLC, Python and Seafile by default.
 3. **Scoop tools:** the shared terminal tools, Git, Neovim, gsudo, Oh My Posh,
-   Wox and ImageGlass (`imageglass` from the shell), installed for the current user.
+   Wox, ImageGlass (`imageglass` from the shell) and Everything's command line
+   (`es.exe`), installed for the current user.
 4. **PowerShell modules:** PSReadLine, Terminal-Icons and PSFzf. This step needs
    PowerShell 7.4 or newer.
 5. **MesloLGS NF fonts:** installed for the current user; step 6 makes them
